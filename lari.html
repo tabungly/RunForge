@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>RunForge — Route & Stat Generator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#0c0c0e;--surface:#141417;--surface2:#1c1c21;--surface3:#242429;
+  --border:#28282f;--border2:#35353e;
+  --accent:#f97316;--accent2:#fb923c;--accent-bg:#1a1008;
+  --green:#22c55e;--red:#ef4444;
+  --text:#f0eff4;--text2:#b0afbb;--muted:#5e5e6e;
+  --radius:14px;--radius-sm:9px;
+  --tab-h:64px;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;}
+
+/* ── APP SHELL ── */
+#app{display:flex;height:100vh;width:100vw;overflow:hidden;}
+
+/* ── DESKTOP PANEL ── */
+#panel{
+  width:320px;min-width:320px;height:100%;
+  background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;z-index:10;
+}
+#panel-scroll{flex:1;overflow-y:auto;overflow-x:hidden;}
+#panel-scroll::-webkit-scrollbar{width:3px;}
+#panel-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+
+/* ── MAP COLUMN ── */
+#map-col{flex:1;position:relative;display:flex;flex-direction:column;overflow:hidden;}
+#map{flex:1;width:100%;min-height:0;}
+
+/* ── PANEL HEADER ── */
+.p-header{
+  padding:20px 18px 14px;border-bottom:1px solid var(--border);
+  flex-shrink:0;display:flex;align-items:center;gap:8px;
+}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:3px;color:var(--accent);line-height:1;}
+.logo-badge{
+  margin-left:auto;font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;
+  background:var(--accent-bg);border:1px solid var(--accent);color:var(--accent);
+  padding:3px 8px;border-radius:100px;
+}
+
+/* ── SECTION ── */
+.section{padding:14px 16px;border-bottom:1px solid var(--border);}
+.sec-title{
+  font-size:9px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:6px;
+}
+.sec-title::before{content:'';width:3px;height:10px;background:var(--accent);border-radius:2px;flex-shrink:0;}
+
+/* ── CHIPS ── */
+.chips{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{
+  padding:6px 12px;border-radius:100px;border:1px solid var(--border2);
+  background:transparent;color:var(--text2);font-size:12px;font-weight:500;
+  cursor:pointer;transition:all .15s;touch-action:manipulation;
+}
+.chip.active{border-color:var(--accent);color:var(--accent);background:var(--accent-bg);}
+
+/* ── ROUTE BAR ── */
+.route-bar{
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius-sm);padding:10px 14px;
+}
+.route-bar .pts{font-size:11px;color:var(--muted);}
+.route-bar strong{font-family:'DM Mono',monospace;font-size:14px;color:var(--green);}
+
+/* ── BUTTONS ── */
+.btn-row{display:flex;gap:7px;margin-top:10px;}
+.btn{
+  flex:1;padding:10px 0;border-radius:var(--radius-sm);
+  border:1px solid var(--border2);background:var(--surface2);
+  color:var(--text);font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;
+  cursor:pointer;transition:all .15s;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  touch-action:manipulation;
+}
+.btn:hover{border-color:var(--accent);color:var(--accent);}
+.btn:active{transform:scale(.96);}
+.btn.red:hover{border-color:var(--red);color:var(--red);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700;}
+.btn.primary:hover{background:var(--accent2);border-color:var(--accent2);color:#000;}
+.btn.active-draw{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);}
+
+/* ── STAT CARDS ── */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.stat-card{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius-sm);padding:12px 12px 10px;transition:border-color .2s;
+}
+.stat-card:focus-within{border-color:var(--accent);}
+.stat-card.full{grid-column:1/-1;}
+.stat-card.glow{border-color:rgba(249,115,22,.35);background:var(--accent-bg);}
+.stat-lbl{
+  font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:7px;
+}
+.stat-inp{
+  width:100%;background:transparent;border:none;outline:none;
+  font-family:'DM Mono',monospace;font-size:20px;font-weight:500;color:var(--text);line-height:1;
+}
+.stat-inp::placeholder{color:var(--border2);}
+.stat-unit{font-size:10px;color:var(--muted);margin-top:3px;}
+.pace-val{font-family:'DM Mono',monospace;font-size:20px;font-weight:500;color:var(--accent);line-height:1;}
+.title-inp{
+  width:100%;background:transparent;border:none;outline:none;
+  font-family:'DM Sans',sans-serif;font-size:15px;font-weight:500;color:var(--text);line-height:1;
+}
+.title-inp::placeholder{color:var(--border2);}
+
+/* ── BG TOGGLE ── */
+.toggle-row{
+  display:flex;background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius-sm);padding:3px;gap:3px;margin-bottom:10px;
+}
+.tog-btn{
+  flex:1;padding:8px 4px;border-radius:6px;border:none;
+  background:transparent;color:var(--muted);
+  font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;
+  cursor:pointer;transition:all .15s;touch-action:manipulation;
+}
+.tog-btn.active{background:var(--accent);color:#000;}
+
+/* ── PANEL FOOTER ── */
+.p-footer{
+  padding:12px 16px;border-top:1px solid var(--border);flex-shrink:0;
+  font-size:10px;color:var(--muted);text-align:center;line-height:1.7;
+}
+.p-footer b{color:var(--text2);}
+
+/* ════════════════════════════════════════════
+   SEARCH BAR (floats over map)
+════════════════════════════════════════════ */
+#search-bar{position:absolute;top:14px;left:14px;right:14px;z-index:800;}
+.search-wrap{
+  display:flex;align-items:center;
+  background:rgba(20,20,23,.96);border:1px solid var(--border2);
+  border-radius:12px;backdrop-filter:blur(16px);
+  box-shadow:0 4px 24px rgba(0,0,0,.5);
+}
+#search-inp{
+  flex:1;background:transparent;border:none;outline:none;
+  color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;
+  padding:13px 14px;line-height:1;min-width:0;
+}
+#search-inp::placeholder{color:var(--muted);}
+.search-icon{padding:0 12px 0 14px;color:var(--muted);font-size:16px;flex-shrink:0;}
+#search-clear{
+  padding:0 14px;color:var(--muted);font-size:18px;cursor:pointer;
+  flex-shrink:0;display:none;background:none;border:none;touch-action:manipulation;
+  align-items:center;justify-content:center;
+}
+#search-clear:hover{color:var(--text);}
+#search-clear.show{display:flex;}
+
+#search-results{
+  margin-top:6px;
+  background:rgba(20,20,23,.97);border:1px solid var(--border2);
+  border-radius:12px;backdrop-filter:blur(16px);
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+  overflow:hidden;display:none;max-height:240px;overflow-y:auto;
+}
+#search-results.open{display:block;}
+#search-results::-webkit-scrollbar{width:3px;}
+#search-results::-webkit-scrollbar-thumb{background:var(--border2);}
+.sr-item{
+  padding:11px 14px;display:flex;flex-direction:column;gap:2px;
+  cursor:pointer;border-bottom:1px solid var(--border);transition:background .1s;
+}
+.sr-item:last-child{border-bottom:none;}
+.sr-item:hover,.sr-item:active{background:var(--surface2);}
+.sr-name{font-size:13px;font-weight:500;color:var(--text);}
+.sr-addr{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sr-msg{padding:14px;text-align:center;font-size:12px;color:var(--muted);}
+
+/* ════════════════════════════════════════════
+   MAP FLOAT CONTROLS
+════════════════════════════════════════════ */
+#map-toolbar{
+  position:absolute;bottom:90px;right:14px;
+  z-index:600;display:flex;flex-direction:column;gap:8px;
+}
+.mbt{
+  width:44px;height:44px;border-radius:11px;
+  border:1px solid var(--border2);background:rgba(20,20,23,.92);
+  backdrop-filter:blur(8px);color:var(--text);font-size:17px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all .15s;box-shadow:0 2px 12px rgba(0,0,0,.4);
+  touch-action:manipulation;
+}
+.mbt:hover{border-color:var(--accent);color:var(--accent);}
+.mbt.red:hover{border-color:var(--red);color:var(--red);}
+.mbt.draw-on{border-color:var(--accent);color:var(--accent);background:var(--accent-bg);}
+
+#draw-badge{
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);
+  z-index:600;
+  background:rgba(249,115,22,.15);border:1px solid rgba(249,115,22,.5);
+  color:var(--accent);font-size:12px;font-weight:600;
+  padding:8px 18px;border-radius:100px;pointer-events:none;display:none;
+  white-space:nowrap;backdrop-filter:blur(8px);
+}
+#draw-badge.on{display:block;}
+
+/* ── STATS OVERLAY ── */
+#ov{
+  position:absolute;bottom:100px;left:16px;z-index:600;
+  background:rgba(12,12,14,.85);backdrop-filter:blur(20px);
+  border:1px solid rgba(249,115,22,.25);border-radius:16px;
+  padding:16px 20px;pointer-events:none;display:none;min-width:200px;
+}
+#ov.show{display:block;}
+.ov-tag{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:4px;}
+.ov-ttl{font-size:11px;color:var(--muted);margin-bottom:12px;font-style:italic;}
+.ov-row{display:flex;}
+.ov-stat{flex:1;text-align:center;}
+.ov-stat:not(:last-child){border-right:1px solid var(--border);}
+.ov-val{font-family:'Bebas Neue',sans-serif;font-size:28px;line-height:1;color:var(--text);}
+.ov-lbl{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-top:2px;}
+
+/* ════════════════════════════════════════════
+   MOBILE  < 768px
+════════════════════════════════════════════ */
+#bottom-tabs{display:none;}
+#mobile-stats{display:none;}
+
+@media(max-width:767px){
+  #panel{display:none;}
+
+  #map-col{flex:1;}
+  #map{height:100%;}
+
+  /* bottom tabs */
+  #bottom-tabs{
+    display:flex;position:fixed;bottom:0;left:0;right:0;
+    height:var(--tab-h);z-index:900;
+    background:rgba(14,14,18,.97);border-top:1px solid var(--border);
+    backdrop-filter:blur(20px);
+  }
+  .tab-btn{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:4px;border:none;background:transparent;color:var(--muted);
+    font-family:'DM Sans',sans-serif;font-size:10px;font-weight:600;letter-spacing:.5px;
+    cursor:pointer;transition:color .15s;touch-action:manipulation;
+  }
+  .tab-btn .ti{font-size:20px;line-height:1;}
+  .tab-btn.active{color:var(--accent);}
+
+  /* stats slide panel */
+  #mobile-stats{
+    display:block;position:fixed;
+    bottom:var(--tab-h);left:0;right:0;
+    height:calc(100svh - var(--tab-h));
+    background:var(--surface);z-index:850;
+    transform:translateY(100%);
+    transition:transform .32s cubic-bezier(.4,0,.2,1);
+    overflow-y:auto;border-top-left-radius:20px;border-top-right-radius:20px;
+    border-top:1px solid var(--border2);
+  }
+  #mobile-stats.open{transform:translateY(0);}
+  #mobile-stats::-webkit-scrollbar{display:none;}
+  .drag-handle{width:40px;height:4px;border-radius:4px;background:var(--border2);margin:12px auto 4px;}
+
+  /* shift map controls above tab bar */
+  #map-toolbar{bottom:calc(var(--tab-h) + 14px);}
+  #ov{bottom:calc(var(--tab-h) + 14px);}
+  #draw-badge{bottom:calc(var(--tab-h) + 16px);}
+  #search-bar{top:12px;left:10px;right:10px;}
+}
+
+/* ── LEAFLET OVERRIDES ── */
+.leaflet-control-zoom{
+  border:1px solid var(--border2)!important;border-radius:10px!important;
+  overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.4)!important;
+}
+.leaflet-control-zoom a{
+  background:rgba(20,20,23,.92)!important;color:var(--text)!important;
+  border-bottom-color:var(--border)!important;backdrop-filter:blur(8px);
+  width:36px!important;height:36px!important;line-height:36px!important;
+}
+.leaflet-control-zoom a:hover{color:var(--accent)!important;}
+.leaflet-control-attribution{display:none!important;}
+#map.drawing{cursor:crosshair;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.spin{animation:spin .6s linear infinite;display:inline-block;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══ DESKTOP SIDE PANEL ════════════════════════════════ -->
+  <div id="panel">
+    <div class="p-header">
+      <div class="logo">RunForge</div>
+      <div class="logo-badge">v2</div>
+    </div>
+
+    <div id="panel-scroll">
+
+      <div class="section">
+        <div class="sec-title">Tipe Aktivitas</div>
+        <div class="chips" id="chips-d">
+          <button class="chip active" data-val="🏃 Running" onclick="setActivity(this)">🏃 Lari</button>
+          <button class="chip" data-val="🚴 Cycling" onclick="setActivity(this)">🚴 Sepeda</button>
+          <button class="chip" data-val="🚶 Walking" onclick="setActivity(this)">🚶 Jalan</button>
+          <button class="chip" data-val="🏊 Swimming" onclick="setActivity(this)">🏊 Renang</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Kontrol Rute</div>
+        <div class="route-bar">
+          <span class="pts">Titik tergambar</span>
+          <strong id="pts-d">0 titik</strong>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="draw-btn-d" onclick="toggleDraw()">✏ Draw</button>
+          <button class="btn" onclick="undoPt()">↩ Undo</button>
+          <button class="btn red" onclick="clearAll()">✕ Clear</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Data Aktivitas</div>
+        <div class="stat-grid">
+          <div class="stat-card full"><div class="stat-lbl">Judul</div>
+            <input class="title-inp" id="ttl-d" placeholder="Morning Run" oninput="syncTitle()"/>
+          </div>
+          <div class="stat-card full"><div class="stat-lbl">Jarak</div>
+            <input class="stat-inp" id="dist-d" type="number" step="0.01" min="0" placeholder="0.00" oninput="onDist('d')"/>
+            <div class="stat-unit">kilometer</div>
+          </div>
+          <div class="stat-card full"><div class="stat-lbl">Waktu</div>
+            <input class="stat-inp" id="time-d" type="text" placeholder="00:00:00" maxlength="8" oninput="onTime('d')"/>
+            <div class="stat-unit">hh:mm:ss</div>
+          </div>
+          <div class="stat-card full glow"><div class="stat-lbl">⚡ Pace (auto)</div>
+            <div class="pace-val" id="pace-d">—</div>
+            <div class="stat-unit">min/km</div>
+          </div>
+          <div class="stat-card"><div class="stat-lbl">Elevasi</div>
+            <input class="stat-inp" id="elev-d" type="number" placeholder="0" oninput="sync2('elev')"/>
+            <div class="stat-unit">meter</div>
+          </div>
+          <div class="stat-card"><div class="stat-lbl">Kalori</div>
+            <input class="stat-inp" id="cal-d" type="number" placeholder="0" oninput="sync2('cal')"/>
+            <div class="stat-unit">kcal</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">Export Gambar</div>
+        <div class="toggle-row">
+          <button class="tog-btn active" id="bg-map-d" onclick="setBg('map')">🗺 Peta</button>
+          <button class="tog-btn" id="bg-dark-d" onclick="setBg('dark')">🌑 Gelap</button>
+          <button class="tog-btn" id="bg-tp-d" onclick="setBg('tp')">◻ Transparan</button>
+        </div>
+        <button class="btn primary" onclick="exportImg()" style="width:100%;padding:12px 0;font-size:13px;">
+          <span id="exp-d">⬇</span> Download PNG
+        </button>
+      </div>
+
+    </div><!-- /panel-scroll -->
+    <div class="p-footer">Klik <b>✏ Draw</b> lalu tap peta untuk menggambar.<br/>Jarak via rumus <b>Haversine</b>.</div>
+  </div>
+
+  <!-- ═══ MAP COLUMN ════════════════════════════════════════ -->
+  <div id="map-col">
+
+    <!-- SEARCH BAR -->
+    <div id="search-bar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input id="search-inp" type="text" placeholder="Cari lokasi di peta…"
+               autocomplete="off" autocorrect="off" spellcheck="false"
+               oninput="onSrchInput()" onkeydown="onSrchKey(event)"/>
+        <button id="search-clear" onclick="clearSrch()">✕</button>
+      </div>
+      <div id="search-results"></div>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Float toolbar -->
+    <div id="map-toolbar">
+      <button class="mbt" id="draw-btn-m" onclick="toggleDraw()" title="Gambar Rute">✏</button>
+      <button class="mbt" onclick="undoPt()" title="Undo">↩</button>
+      <button class="mbt red" onclick="clearAll()" title="Hapus Semua">✕</button>
+    </div>
+
+    <div id="draw-badge">✏ Mode Menggambar — Ketuk Peta</div>
+
+    <!-- Stats overlay -->
+    <div id="ov">
+      <div class="ov-tag" id="ov-tag">🏃 Running</div>
+      <div class="ov-ttl" id="ov-ttl">Morning Run</div>
+      <div class="ov-row">
+        <div class="ov-stat"><div class="ov-val" id="ov-dist">—</div><div class="ov-lbl">km</div></div>
+        <div class="ov-stat"><div class="ov-val" id="ov-time">—</div><div class="ov-lbl">waktu</div></div>
+        <div class="ov-stat"><div class="ov-val" id="ov-pace">—</div><div class="ov-lbl">min/km</div></div>
+      </div>
+    </div>
+
+  </div><!-- /map-col -->
+
+  <!-- ═══ MOBILE BOTTOM TABS ════════════════════════════════ -->
+  <div id="bottom-tabs">
+    <button class="tab-btn active" id="tab-map" onclick="switchTab('map')">
+      <span class="ti">🗺</span>PETA
+    </button>
+    <button class="tab-btn" id="tab-stats" onclick="switchTab('stats')">
+      <span class="ti">📊</span>STATISTIK
+    </button>
+    <button class="tab-btn" id="tab-export" onclick="switchTab('export')">
+      <span class="ti">⬇</span>EXPORT
+    </button>
+  </div>
+
+  <!-- ═══ MOBILE STATS PANEL ════════════════════════════════ -->
+  <div id="mobile-stats">
+    <div class="drag-handle"></div>
+
+    <div class="section">
+      <div class="sec-title">Tipe Aktivitas</div>
+      <div class="chips" id="chips-m">
+        <button class="chip active" data-val="🏃 Running" onclick="setActivity(this)">🏃 Lari</button>
+        <button class="chip" data-val="🚴 Cycling" onclick="setActivity(this)">🚴 Sepeda</button>
+        <button class="chip" data-val="🚶 Walking" onclick="setActivity(this)">🚶 Jalan</button>
+        <button class="chip" data-val="🏊 Swimming" onclick="setActivity(this)">🏊 Renang</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sec-title">Rute Tergambar</div>
+      <div class="route-bar">
+        <span class="pts">Titik tergambar</span>
+        <strong id="pts-m">0 titik</strong>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="goDrawMobile()">✏ Ke Peta & Draw</button>
+        <button class="btn" onclick="undoPt()">↩ Undo</button>
+        <button class="btn red" onclick="clearAll()">✕ Clear</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sec-title">Data Aktivitas</div>
+      <div class="stat-grid">
+        <div class="stat-card full"><div class="stat-lbl">Judul Aktivitas</div>
+          <input class="title-inp" id="ttl-m" placeholder="Morning Run" oninput="syncTitle()"/>
+        </div>
+        <div class="stat-card full"><div class="stat-lbl">Jarak</div>
+          <input class="stat-inp" id="dist-m" type="number" step="0.01" min="0" placeholder="0.00" oninput="onDist('m')"/>
+          <div class="stat-unit">kilometer — atau gambar rute di peta</div>
+        </div>
+        <div class="stat-card full"><div class="stat-lbl">Waktu</div>
+          <input class="stat-inp" id="time-m" type="text" placeholder="00:00:00" maxlength="8" oninput="onTime('m')"/>
+          <div class="stat-unit">format hh:mm:ss</div>
+        </div>
+        <div class="stat-card full glow"><div class="stat-lbl">⚡ Pace (otomatis)</div>
+          <div class="pace-val" id="pace-m">—</div>
+          <div class="stat-unit">min/km</div>
+        </div>
+        <div class="stat-card"><div class="stat-lbl">Elevasi</div>
+          <input class="stat-inp" id="elev-m" type="number" placeholder="0" oninput="sync2('elev')"/>
+          <div class="stat-unit">meter</div>
+        </div>
+        <div class="stat-card"><div class="stat-lbl">Kalori</div>
+          <input class="stat-inp" id="cal-m" type="number" placeholder="0" oninput="sync2('cal')"/>
+          <div class="stat-unit">kcal</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="export-section">
+      <div class="sec-title">Export Gambar</div>
+      <div class="toggle-row">
+        <button class="tog-btn active" id="bg-map-m" onclick="setBg('map')">🗺 Peta</button>
+        <button class="tog-btn" id="bg-dark-m" onclick="setBg('dark')">🌑 Gelap</button>
+        <button class="tog-btn" id="bg-tp-m" onclick="setBg('tp')">◻ Transparan</button>
+      </div>
+      <button class="btn primary" onclick="exportImg()" style="width:100%;padding:14px 0;font-size:14px;">
+        <span id="exp-m">⬇</span> Download PNG
+      </button>
+    </div>
+    <div style="height:20px;"></div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+/* ══ STATE ══════════════════════════════════════════════ */
+let map, poly, markers=[];
+let coords=[];
+let drawing=false;
+let bgMode='map';
+let activity='🏃 Running';
+let srchTimer=null;
+let srchAC=null;
+
+/* ══ INIT MAP ══════════════════════════════════════════ */
+function initMap(){
+  map=L.map('map',{center:[-6.2088,106.8456],zoom:14,zoomControl:false});
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(map);
+  poly=L.polyline([],{color:'#f97316',weight:5,opacity:.9,lineCap:'round',lineJoin:'round'}).addTo(map);
+  map.on('click',onMapClick);
+
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(p=>{
+      map.setView([p.coords.latitude,p.coords.longitude],15);
+    },()=>{});
+  }
+}
+
+/* ══ DRAW ══════════════════════════════════════════════ */
+function toggleDraw(){
+  drawing=!drawing;
+  const mb=document.getElementById('draw-btn-m');
+  const db=document.getElementById('draw-btn-d');
+  const badge=document.getElementById('draw-badge');
+  const mapEl=document.getElementById('map');
+  if(drawing){
+    mb&&mb.classList.add('draw-on');
+    db&&(db.textContent='■ Stop',db.classList.add('active-draw'));
+    badge.classList.add('on');
+    mapEl.classList.add('drawing');
+  }else{
+    mb&&mb.classList.remove('draw-on');
+    db&&(db.textContent='✏ Draw',db.classList.remove('active-draw'));
+    badge.classList.remove('on');
+    mapEl.classList.remove('drawing');
+  }
+}
+
+function onMapClick(e){
+  if(!drawing)return;
+  addPt(e.latlng.lat,e.latlng.lng);
+}
+
+function addPt(lat,lng){
+  coords.push([lat,lng]);
+  poly.setLatLngs(coords);
+  const first=coords.length===1;
+  const m=L.circleMarker([lat,lng],{
+    radius:first?7:4,
+    color:first?'#22c55e':'#f97316',
+    fillColor:first?'#22c55e':'#f97316',
+    fillOpacity:1,weight:2
+  }).addTo(map);
+  markers.push(m);
+  updateRouteUI();
+}
+
+function undoPt(){
+  if(!coords.length)return;
+  coords.pop();poly.setLatLngs(coords);
+  const m=markers.pop();if(m)map.removeLayer(m);
+  updateRouteUI();
+}
+
+function clearAll(){
+  coords=[];poly.setLatLngs([]);
+  markers.forEach(m=>map.removeLayer(m));markers=[];
+  setV('dist','');setV('time','');
+  updateRouteUI();calcPace();updateOV();
+}
+
+function goDrawMobile(){
+  switchTab('map');
+  setTimeout(()=>{if(!drawing)toggleDraw();},300);
+}
+
+/* ══ HAVERSINE ══════════════════════════════════════════ */
+function haversine(la1,lo1,la2,lo2){
+  const R=6371,dLa=(la2-la1)*Math.PI/180,dLo=(lo2-lo1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function totalDist(){
+  let t=0;
+  for(let i=1;i<coords.length;i++)t+=haversine(coords[i-1][0],coords[i-1][1],coords[i][0],coords[i][1]);
+  return t;
+}
+
+/* ══ ROUTE UI ══════════════════════════════════════════ */
+function updateRouteUI(){
+  const n=coords.length;
+  const txt=`${n} titik`;
+  ['pts-d','pts-m'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=txt;});
+  if(n>=2){const d=totalDist().toFixed(2);setV('dist',d);}
+  else if(n===0){setV('dist','');}
+  calcPace();updateOV();
+}
+
+/* ══ SYNC HELPERS ═══════════════════════════════════════ */
+// set both desktop and mobile inputs for a field
+function setV(field,val){
+  [field+'-d',field+'-m'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=val;});
+}
+function getV(field){
+  const e=document.getElementById(field+'-d')||document.getElementById(field+'-m');
+  return e?e.value:'';
+}
+
+function onDist(src){
+  const val=document.getElementById('dist-'+src).value;
+  const other=src==='d'?'m':'d';
+  const e=document.getElementById('dist-'+other);if(e)e.value=val;
+  calcPace();updateOV();
+}
+
+function onTime(src){
+  const raw=document.getElementById('time-'+src).value;
+  const fmt=fmtTime(raw);
+  const el=document.getElementById('time-'+src);if(el)el.value=fmt;
+  const other=src==='d'?'m':'d';
+  const el2=document.getElementById('time-'+other);if(el2)el2.value=fmt;
+  calcPace();updateOV();
+}
+
+function sync2(field){
+  const vd=(document.getElementById(field+'-d')||{}).value||'';
+  const vm=(document.getElementById(field+'-m')||{}).value||'';
+  const val=vd||vm;
+  [field+'-d',field+'-m'].forEach(id=>{const e=document.getElementById(id);if(e&&e.value!==val)e.value=val;});
+}
+
+function syncTitle(){
+  const vd=(document.getElementById('ttl-d')||{}).value||'';
+  const vm=(document.getElementById('ttl-m')||{}).value||'';
+  const val=vd||vm;
+  ['ttl-d','ttl-m'].forEach(id=>{const e=document.getElementById(id);if(e&&e.value!==val)e.value=val;});
+  updateOV();
+}
+
+function fmtTime(s){
+  const d=s.replace(/[^0-9]/g,'');
+  if(d.length<=2)return s;
+  if(d.length<=4)return d.slice(0,-2)+':'+d.slice(-2);
+  return d.slice(0,-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);
+}
+
+/* ══ PACE ════════════════════════════════════════════════ */
+function parseSec(str){
+  const d=(str||'').replace(/[^0-9]/g,'');
+  if(d.length<3)return null;
+  let h=0,m=0,s=0;
+  if(d.length<=4){m=parseInt(d.slice(0,-2));s=parseInt(d.slice(-2));}
+  else{h=parseInt(d.slice(0,-4));m=parseInt(d.slice(-4,-2));s=parseInt(d.slice(-2));}
+  return h*3600+m*60+s;
+}
+function calcPace(){
+  const dist=parseFloat(getV('dist'));
+  const sec=parseSec(getV('time'));
+  let txt='—';
+  if(dist>0&&sec&&sec>0){
+    const ps=sec/dist;
+    txt=Math.floor(ps/60)+':'+String(Math.floor(ps%60)).padStart(2,'0');
+  }
+  ['pace-d','pace-m'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=txt;});
+  return txt;
+}
+
+/* ══ ACTIVITY ════════════════════════════════════════════ */
+function setActivity(el){
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  document.querySelectorAll(`.chip[data-val="${el.dataset.val}"]`).forEach(c=>c.classList.add('active'));
+  activity=el.dataset.val;
+  updateOV();
+}
+
+/* ══ OVERLAY ═════════════════════════════════════════════ */
+function updateOV(){
+  const dist=getV('dist');
+  const time=getV('time');
+  const title=getV('ttl')||(document.getElementById('ttl-d')||{}).value||(document.getElementById('ttl-m')||{}).value||'Morning Run';
+  const pace=document.getElementById('pace-d')?.textContent||'—';
+  document.getElementById('ov-tag').textContent=activity;
+  document.getElementById('ov-ttl').textContent=title||'Morning Run';
+  document.getElementById('ov-dist').textContent=dist?parseFloat(dist).toFixed(2):'—';
+  document.getElementById('ov-time').textContent=time||'—';
+  document.getElementById('ov-pace').textContent=pace;
+  document.getElementById('ov').classList.toggle('show',!!(coords.length>=2||dist||time));
+}
+
+/* ══ BG MODE ═════════════════════════════════════════════ */
+function setBg(mode){
+  bgMode=mode;
+  ['map','dark','tp'].forEach(k=>{
+    ['d','m'].forEach(s=>{
+      const e=document.getElementById('bg-'+k+'-'+s);
+      if(e)e.classList.toggle('active',k===mode);
+    });
+  });
+}
+
+/* ══ EXPORT ══════════════════════════════════════════════ */
+async function exportImg(){
+  ['exp-d','exp-m'].forEach(id=>{const e=document.getElementById(id);if(e){e.classList.add('spin');e.textContent='⟳';}});
+  document.getElementById('ov').classList.add('show');
+  const mapCol=document.getElementById('map-col');
+  const tile=document.querySelector('.leaflet-tile-pane');
+  const shad=document.querySelector('.leaflet-shadow-pane');
+  if(bgMode!=='map'){
+    if(tile)tile.style.visibility='hidden';
+    if(shad)shad.style.visibility='hidden';
+    mapCol.style.background=bgMode==='dark'?'#0c0c0e':'transparent';
+  }
+  await new Promise(r=>setTimeout(r,260));
+  try{
+    const c=await html2canvas(mapCol,{
+      useCORS:true,allowTaint:true,scale:2,logging:false,
+      backgroundColor:bgMode==='tp'?null:(bgMode==='dark'?'#0c0c0e':null)
+    });
+    const a=document.createElement('a');
+    const ttl=(getV('ttl')||'runforge').replace(/\s+/g,'-').toLowerCase();
+    a.download=ttl+'.png';a.href=c.toDataURL('image/png');a.click();
+  }catch(e){alert('Export gagal. Coba mode Gelap atau Transparan.');console.error(e);}
+  if(tile)tile.style.visibility='';if(shad)shad.style.visibility='';
+  mapCol.style.background='';
+  ['exp-d','exp-m'].forEach(id=>{const e=document.getElementById(id);if(e){e.classList.remove('spin');e.textContent='⬇';}});
+}
+
+/* ══ MOBILE TABS ═════════════════════════════════════════ */
+function switchTab(tab){
+  ['map','stats','export'].forEach(t=>{
+    document.getElementById('tab-'+t)?.classList.toggle('active',t===tab);
+  });
+  const ms=document.getElementById('mobile-stats');
+  if(tab==='map'){
+    ms.classList.remove('open');
+  }else{
+    ms.classList.add('open');
+    if(tab==='export'){
+      setTimeout(()=>{
+        document.getElementById('export-section')?.scrollIntoView({behavior:'smooth'});
+      },360);
+    }
+  }
+  setTimeout(()=>{map&&map.invalidateSize();},360);
+}
+
+/* ══ SEARCH ══════════════════════════════════════════════ */
+function onSrchInput(){
+  const q=document.getElementById('search-inp').value.trim();
+  document.getElementById('search-clear').classList.toggle('show',q.length>0);
+  clearTimeout(srchTimer);
+  const res=document.getElementById('search-results');
+  if(q.length<2){res.classList.remove('open');return;}
+  res.innerHTML='<div class="sr-msg">🔍 Mencari…</div>';
+  res.classList.add('open');
+  srchTimer=setTimeout(()=>doSearch(q),420);
+}
+
+async function doSearch(q){
+  if(srchAC){try{srchAC.abort();}catch(e){}}
+  srchAC=new AbortController();
+  const res=document.getElementById('search-results');
+  try{
+    const url=`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=6&addressdetails=1`;
+    const r=await fetch(url,{
+      signal:srchAC.signal,
+      headers:{'Accept-Language':'id,en','User-Agent':'RunForge/2.0'}
+    });
+    const data=await r.json();
+    if(!data.length){res.innerHTML='<div class="sr-msg">Lokasi tidak ditemukan</div>';return;}
+    res.innerHTML=data.map(p=>{
+      const name=p.name||p.display_name.split(',')[0];
+      return `<div class="sr-item" onclick="goPlace(${p.lat},${p.lon},'${name.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')">
+        <div class="sr-name">${name}</div>
+        <div class="sr-addr">${p.display_name}</div>
+      </div>`;
+    }).join('');
+  }catch(e){
+    if(e.name==='AbortError')return;
+    res.innerHTML='<div class="sr-msg">❌ Gagal mencari. Periksa koneksi.</div>';
+  }
+}
+
+function goPlace(lat,lon,name){
+  map.setView([parseFloat(lat),parseFloat(lon)],16,{animate:true});
+  document.getElementById('search-inp').value=name;
+  document.getElementById('search-results').classList.remove('open');
+  document.getElementById('search-clear').classList.add('show');
+}
+
+function clearSrch(){
+  document.getElementById('search-inp').value='';
+  document.getElementById('search-results').classList.remove('open');
+  document.getElementById('search-clear').classList.remove('show');
+}
+
+function onSrchKey(e){
+  if(e.key==='Escape')clearSrch();
+  if(e.key==='Enter'){const q=document.getElementById('search-inp').value.trim();if(q.length>=2)doSearch(q);}
+}
+
+// Close search dropdown when clicking map
+document.getElementById('map-col').addEventListener('click',e=>{
+  if(!e.target.closest('#search-bar'))
+    document.getElementById('search-results').classList.remove('open');
+});
+
+/* ══ BOOT ════════════════════════════════════════════════ */
+initMap();
+</script>
+</body>
+</html>
